@@ -1,7 +1,10 @@
 name: build-macos
 on:
   push:
+    branches: [main]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: macos-latest
@@ -16,3 +19,21 @@ jobs:
           name: DC-Offset-Meter-macOS
           path: dist/*.pkg
           if-no-files-found: error
+      - name: Publish installer to branch 'dist'
+        run: |
+          cp dist/*.pkg "$RUNNER_TEMP/"
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan dist-tmp
+          git rm -rf --cached . > /dev/null
+          git clean -fdx -q
+          cp "$RUNNER_TEMP"/*.pkg .
+          git add *.pkg
+          git commit -q -m "Installer build from ${GITHUB_SHA::7}"
+          git push -f origin dist-tmp:dist
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete v1.0.0 --yes --cleanup-tag || true
+          gh release create v1.0.0 "$RUNNER_TEMP"/*.pkg --title "DC Offset Meter 1.0.0" --notes "macOS installer (Universal Binary, VST3). Installs to /Library/Audio/Plug-Ins/VST3." --target "$GITHUB_SHA"
